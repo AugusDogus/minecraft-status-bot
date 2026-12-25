@@ -1,24 +1,23 @@
 {
 	"compilerOptions": {
 		"strict": true,
-		"moduleResolution": "node",
+		"moduleResolution": "nodenext",
 		"removeComments": false,
 		"alwaysStrict": true,
 		"pretty": true,
-		"target": "es2020",
-		"lib": ["ESNext", "DOM"],
+		"target": "es2022",
+		"lib": ["ES2023"],
+		"types": ["node"],
 		"sourceMap": true,
 		"inlineSources": true,
-		"module": "esnext",
+		"module": "nodenext",
 		"declaration": true,
 		"declarationMap": true,
 		"incremental": true,
 		"esModuleInterop": true,
 		"skipLibCheck": true,
-		"baseUrl": ".",
 		"outDir": "build",
 		"rootDir": "src"
 	},
-	"include": ["src/**/*.ts"],
-	"exclude": [""]
+	"include": ["src/**/*.ts"]
 }
