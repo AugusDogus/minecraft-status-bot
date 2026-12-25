@@ -2,33 +2,38 @@
 	"name": "minecraft-status-bot",
 	"version": "2.0.0",
 	"description": "A discord bot that displays the number of players a server has.",
-	"main": "app.js",
+	"main": "build/bot.js",
 	"type": "module",
 	"scripts": {
-		"start": "npm run build && node -r tsconfig-paths/register build/bot",
-		"lint": "eslint src --ext .ts",
-		"lint:fix": "eslint src --ext .ts --fix",
-		"prettier": "prettier --write **/*.{ts,js,json,yml,yaml}",
-		"build": "tsc"
+		"start": "node build/bot.js",
+		"build": "tsc",
+		"prettier": "prettier --write \"**/*.{ts,js,json,yml,yaml}\""
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/augusdogus/mcstatusbot.git"
+		"url": "git+https://github.com/AugusDogus/minecraft-status-bot.git"
 	},
 	"author": "AugusDogus, lerokko, Huskydog9988",
 	"license": "MIT",
 	"bugs": {
-		"url": "https://github.com/augusdogus/mcstatusbot/issues"
+		"url": "https://github.com/AugusDogus/minecraft-status-bot/issues"
 	},
-	"homepage": "https://github.com/augusdogus/mcstatusbot#readme",
+	"homepage": "https://github.com/AugusDogus/minecraft-status-bot#readme",
 	"dependencies": {
-		"discord.js": "^13.3.1",
-		"dotenv": "^10.0.0",
-		"gamedig": "^3.0.7"
+		"discord.js": "^14.29.0",
+		"dotenv": "^18.0.10",
+		"gamedig": "^5.3.3"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"overrides": {
+		"fast-xml-parser": "^5.12.2"
 	},
 	"devDependencies": {
-		"@types/gamedig": "^3.0.1",
-		"tsconfig-paths": "^3.12.0",
-		"typescript": "^4.5.2"
+		"@types/gamedig": "^5.0.3",
+		"@types/node": "^26.6.12",
+		"prettier": "^3.10.3",
+		"typescript": "^7.1.2"
 	}
 }

@@ -1,45 +1,47 @@
 import dotenv from 'dotenv';
-import Discord, { Intents, Guild, MessageEmbed } from 'discord.js';
-import gamedig, { QueryOptions, QueryResult } from 'gamedig';
+import { ActivityType, Client, EmbedBuilder, Events, GatewayIntentBits } from 'discord.js';
+import { GameDig, QueryResult } from 'gamedig';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-const client = new Discord.Client({
+const bot = new Client({
 	intents: [
-		Intents.FLAGS.GUILD_MEMBERS,
-		Intents.FLAGS.GUILD_MESSAGES,
-		Intents.FLAGS.GUILD_PRESENCES,
-		Intents.FLAGS.GUILDS,
+		GatewayIntentBits.GuildMembers,
+		GatewayIntentBits.GuildMessages,
+		GatewayIntentBits.GuildPresences,
+		GatewayIntentBits.Guilds,
 	],
 });
 
-// Login to Discord API
-await client.login(process.env.token);
+// Login to Discord API and wait until the client is fully populated
+const ready = new Promise<Client<true>>((resolve) => bot.once(Events.ClientReady, resolve));
+await bot.login(process.env.token);
+const client = await ready;
 console.log('Bot started');
 
 // Check if we've already registered the command
-let commands = await client?.application?.commands?.fetch();
-if (commands?.filter((c) => c.name === 'players').size === 0) {
+const commands = await client.application.commands.fetch();
+const command = commands.find((c) => c.name === 'players');
+if (command) {
+	console.log(`Command \`/players\` already exists with id: ${command.id}`);
+} else {
 	// Register the command
-	await client.application?.commands.create({
+	await client.application.commands.create({
 		name: 'players',
 		description: 'Displays the number of players on the server.',
 	});
 	console.log('Command created!');
-} else {
-	let command: any = await commands?.filter((c) => c.name === 'players').first();
-	console.log(`Command \`/player\` already exists with id: ${command.id}`);
 }
 
 // Fetch the guilds we're in
-let guilds: Discord.Collection<string, Discord.OAuth2Guild> = await client.guilds.fetch();
+const guilds = await client.guilds.fetch();
 
 // Loop through each guild and check if we've already registered the role
-guilds.forEach(async (guild: Discord.OAuth2Guild | Guild) => {
-	guild = await guild.fetch();
-	let roles: Discord.Collection<string, Discord.Role> = await guild.roles.fetch();
+guilds.forEach(async (partialGuild) => {
+	const guild = await partialGuild.fetch();
+	const roles = await guild.roles.fetch();
 	let role = roles.find((r) => r.name === 'Playing Minecraft');
-	if (!!role) {
+	if (role) {
 		console.log(`Role \`Playing Minecraft\` already exists with id: ${role.id}`);
 	} else {
 		// Create the role
@@ -48,97 +50,97 @@ guilds.forEach(async (guild: Discord.OAuth2Guild | Guild) => {
 	}
 });
 
-client.on('interactionCreate', async (interaction) => {
+client.on(Events.InteractionCreate, async (interaction) => {
 	console.log(`Interaction created: ${interaction.id}`);
-	if (!interaction.isCommand()) return;
-	console.log(`${interaction.member.user.username} ran the command \`/${interaction.command?.name}\``);
+	if (!interaction.isChatInputCommand()) return;
+	console.log(`${interaction.user.username} ran the command \`/${interaction.commandName}\``);
 
 	if (interaction.commandName === 'players') {
-		let state: gamedig.QueryResult;
+		// Querying can take longer than the 3 seconds Discord allows for a first reply
+		await interaction.deferReply();
+
+		let state: QueryResult;
 		try {
-			const gamedigOptions: QueryOptions = { type: 'minecraft', host: String(process.env.ip) };
-			state = await gamedig.query(gamedigOptions);
+			state = await queryServer();
 		} catch (error) {
 			console.log(error);
-			return interaction.reply('Could not connect to the server.');
+			return interaction.editReply('Could not connect to the server.');
 		}
 
-		if (state.players.length === 0) {
-			return interaction.reply('There are no players online.');
+		if (state.numplayers === 0) {
+			return interaction.editReply('There are no players online.');
 		} else {
-			let embed: MessageEmbed = await generateEmbed(state);
-			return interaction.reply({ embeds: [embed] });
+			return interaction.editReply({ embeds: [generateEmbed(state)] });
 		}
 	}
 });
 
-client.on('presenceUpdate', async (o, newPresence) => {
+client.on(Events.PresenceUpdate, async (o, newPresence) => {
 	// Get the id for the Playing Minecraft role
-	let roles: Discord.Collection<string, Discord.Role> | undefined = await newPresence?.guild?.roles.fetch();
-	let role = roles?.find((r) => r.name === 'Playing Minecraft');
+	const roles = await newPresence?.guild?.roles.fetch();
+	const role = roles?.find((r) => r.name === 'Playing Minecraft');
 
 	// Check if the user is playing Minecraft
 	if (
 		newPresence.activities.length === 0 ||
-		!newPresence.activities.find((a) => a.type === 'PLAYING') ||
+		!newPresence.activities.find((a) => a.type === ActivityType.Playing) ||
 		!newPresence.activities.find((a) => a.name.toLowerCase().includes('minecraft'))
 	) {
-		if (!!role) newPresence?.member?.roles.remove(role.id);
+		if (role) newPresence?.member?.roles.remove(role.id);
 	} else {
-		if (!!role) newPresence?.member?.roles.add(role.id);
+		if (role) newPresence?.member?.roles.add(role.id);
 	}
 });
 
 // Update our presence when the bot first starts
 updatePresence();
 
-// Loop once every minute
+// Update it again on every interval (30 seconds by default)
 setInterval(updatePresence, Number(process.env.delay) || 30000);
+
+// Query the Minecraft server
+function queryServer() {
+	return GameDig.query({ type: 'minecraft', host: String(process.env.ip) });
+}
 
 // Update the presence of the bot
 async function updatePresence() {
-	let state: gamedig.QueryResult;
-	const gamedigOptions: QueryOptions = { type: 'minecraft', host: String(process.env.ip) };
-	state = await gamedig.query(gamedigOptions);
+	let state: QueryResult;
+	try {
+		state = await queryServer();
+	} catch (error) {
+		// Keep the last known presence and try again on the next interval
+		console.log('Could not query the Minecraft server, presence was not updated.', error);
+		return;
+	}
 
-	client.user?.setPresence({
+	client.user.setPresence({
 		activities: [
 			{
-				name: `${state.players.length} / ${state.maxplayers} online`,
-				type: 'WATCHING',
+				name: `${state.numplayers} / ${state.maxplayers} online`,
+				type: ActivityType.Watching,
 			},
 		],
 	});
 }
 
 // Generate an embed with the player list
-async function generateEmbed(state: QueryResult) {
-	let playerNames: gamedig.Player[] = state.players;
-	let players = [];
-	for (let i = 0; i < playerNames.length; i++) {
-		if (playerNames[i].name) {
-			players.push(playerNames[i].name);
-		}
-	}
-	let playerText = '';
-	for (let i = 0; i < players.length; i++) {
-		if (playerText === '') {
-			playerText = '• ' + players[i];
-		} else {
-			playerText = playerText + '\n • ' + players[i];
-		}
-	}
+function generateEmbed(state: QueryResult) {
+	// Servers can hide player names, and Discord rejects empty descriptions
+	const playerText = state.players
+		.filter((player) => player.name)
+		.map((player) => `• ${player.name}`)
+		.join('\n');
 
-	const embed = new MessageEmbed();
-	embed.setColor('#5cb85c');
-	embed.setTitle('mc.compatibilityissues.com');
-	embed.setURL('https://map.compatibilityissues.com');
-	embed.setDescription(playerText);
-	embed.setFooter(`Who's playing?`);
-	embed.setTimestamp(new Date());
-	embed.setAuthor(
-		`Online Players ${state.players.length} / ${state.maxplayers}`,
-		String(`https://cdn.discordapp.com/avatars/${client?.user?.id}/${client?.user?.avatar}.png`),
-	);
-	return embed;
+	return new EmbedBuilder()
+		.setColor('#5cb85c')
+		.setTitle('mc.compatibilityissues.com')
+		.setURL('https://map.compatibilityissues.com')
+		.setDescription(playerText || null)
+		.setFooter({ text: `Who's playing?` })
+		.setTimestamp(new Date())
+		.setAuthor({
+			name: `Online Players ${state.numplayers} / ${state.maxplayers}`,
+			iconURL: client.user.displayAvatarURL({ extension: 'png' }),
+		});
 }

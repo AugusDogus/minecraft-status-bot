@@ -1,7 +1,10 @@
 node_modules
+build
+*.tsbuildinfo
 npm-debug.log
 Dockerfile
 .dockerignore
 .git
 .gitignore
 .vscode
+.env
